@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Liquid Chrome — Home</title>
+<style>
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+
+html,body{
+  margin:0;
+  height:100%;
+  overflow:hidden;
+  background:#000;
+  font-family:'Pretendard','Noto Sans KR',sans-serif;
+}
+#hud{
+  position:fixed;
+  left:20px;
+  bottom:20px;
+  z-index:10;
+  color:#f5f5f5;
+  font-weight:500;
+  font-size:14px;
+  letter-spacing:1px;
+  background:rgba(20,20,20,.55);
+  border:1px solid rgba(255,255,255,.12);
+  padding:10px 24px;
+  border-radius:10px;
+  backdrop-filter:blur(6px);
+  cursor:pointer;
+  transition:all .25s ease;
+}
+#hud:hover{
+  background:rgba(255,255,255,.12);
+  transform:translateY(-2px);
+}
+
+/* Three.js 캔버스 */
+canvas{
+  position:fixed;
+  top:0;
+  left:0;
+  width:100%;
+  height:100%;
+  z-index:1;
+}
+
+/* 비디오 */
+.video-wrap{
+  position:fixed;
+  top:50%;
+  left:50%;
+  transform:translate(-50%,-50%);
+  width:200vmin;
+  height:auto;
+  z-index:5;
+  mix-blend-mode:screen;
+  pointer-events:none;
+}
+.video-wrap video{
+  width:100%;
+  height:auto;
+  display:block;
+  opacity:0.8;
+  filter:contrast(1.1) brightness(1.05);
+}
+</style>
+</head>
+<body>
+<div id="hud">HOME</div>
+
+<!-- 3D 배경 -->
+<canvas id="c"></canvas>
+
+<!-- 영상 -->
+<div class="video-wrap">
+  <video id="video" src="video.mov" autoplay muted loop playsinline></video>
+</div>
+
+<!-- Three.js -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.165.0/examples/js/controls/OrbitControls.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.165.0/examples/js/environments/RoomEnvironment.min.js"></script>
+
+<script>
+/* === Three.js Scene === */
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(0, 0, 3.5);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new THREE.RoomEnvironment(renderer)).texture;
+scene.add(new THREE.AmbientLight(0xffffff, 0.3));
+const dir = new THREE.DirectionalLight(0xffffff, 0.7);
+dir.position.set(2,2,2);
+scene.add(dir);
+
+// 반사 구체
+const video = document.getElementById('video');
+const videoTex = new THREE.VideoTexture(video);
+videoTex.minFilter = THREE.LinearFilter;
+videoTex.magFilter = THREE.LinearFilter;
+videoTex.wrapS = videoTex.wrapT = THREE.MirroredRepeatWrapping;
+
+const geo = new THREE.SphereGeometry(1.1,256,256);
+const mat = new THREE.MeshPhysicalMaterial({
+  metalness:1, roughness:0.07,
+  envMap:scene.environment, envMapIntensity:1.4,
+  reflectivity:1, clearcoat:1, clearcoatRoughness:0.05,
+  displacementMap:videoTex, displacementScale:0.2, map:videoTex
+});
+const sphere = new THREE.Mesh(geo, mat);
+scene.add(sphere);
+
+const shell = new THREE.Mesh(
+  new THREE.SphereGeometry(1.6,64,64),
+  new THREE.MeshBasicMaterial({color:0x202020,wireframe:true,opacity:0.1,transparent:true})
+);
+scene.add(shell);
+
+let tPrev = performance.now();
+function animate(){
+  const now=performance.now(), dt=(now-tPrev)/1000; tPrev=now;
+  sphere.rotation.y += dt*0.3;
+  shell.rotation.y -= dt*0.05;
+  controls.update();
+  renderer.render(scene,camera);
+  requestAnimationFrame(animate);
+}
+animate();
+
+window.addEventListener('resize', ()=>{
+  const w=innerWidth,h=innerHeight;
+  renderer.setSize(w,h);
+  camera.aspect=w/h;camera.updateProjectionMatrix();
+});
+
+/* === HOME 클릭: “그냥 이전 브라우저로” === */
+function smartBack(){
+  const here = location.href;
+  // 1) 시도: history.back()
+  if (history.length > 1) {
+    history.back();
+  } else {
+    fallback();
+    return;
+  }
+
+  // 2) 실패 감지 후 폴백
+  setTimeout(()=>{
+    if (location.href === here) fallback();
+  }, 700);
+
+  function fallback(){
+    // (a) referrer 있으면 거기로
+    if (document.referrer) {
+      location.replace(document.referrer);
+      return;
+    }
+    // (b) 스크립트로 열린 창이면 닫기
+    if (window.opener && !window.opener.closed) {
+      try { window.close(); } catch(e){}
+      try { window.open('','_self'); window.close(); } catch(e){}
+      return;
+    }
+    // (c) 최종 폴백: 빈 페이지
+    location.replace('about:blank');
+  }
+}
+
+document.getElementById('hud').addEventListener('click', smartBack);
+</script>
+</body>
+</html>
